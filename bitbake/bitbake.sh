@@ -117,6 +117,24 @@ echo ""
 # Create a temporary script to run inside Docker
 TMP_SCRIPT=$(mktemp)
 cat > "$TMP_SCRIPT" << SCRIPTEOF
+# --- Workaround: the container ships git 2.25.1, which fatally rejects
+# 'gpg.format = ssh' from the host ~/.gitconfig (error: unsupported value for
+# gpg.format: ssh). This breaks git-using tasks like Yocto's
+# create_source_date_epoch_stamp (do_unpack). Redirect HOME to a mirror dir with
+# a sanitized .gitconfig (ssh signing line stripped) while symlinking all other
+# dotfiles (incl. ~/.ssh and url.insteadOf rewrites) so fetching still works.
+if [ -f "\$HOME/.gitconfig" ] && grep -qiE '^[[:space:]]*format[[:space:]]*=[[:space:]]*ssh[[:space:]]*\$' "\$HOME/.gitconfig"; then
+  _REALHOME="\$HOME"
+  _SANHOME="\$PWD/.docker-git-home"
+  rm -rf "\$_SANHOME"; mkdir -p "\$_SANHOME"
+  for _e in "\$_REALHOME"/.[!.]* "\$_REALHOME"/*; do
+    [ -e "\$_e" ] || continue
+    ln -sfn "\$_e" "\$_SANHOME/\$(basename "\$_e")"
+  done
+  rm -f "\$_SANHOME/.gitconfig"
+  sed -E '/^[[:space:]]*format[[:space:]]*=[[:space:]]*ssh[[:space:]]*\$/d' "\$_REALHOME/.gitconfig" > "\$_SANHOME/.gitconfig"
+  export HOME="\$_SANHOME"
+fi
 $SOURCE_CMD
 bitbake $BITBAKE_ARGS
 exit
