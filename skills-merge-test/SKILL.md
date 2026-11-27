@@ -17,4 +17,4 @@ The sample recipe lives in example.bb and is for display only.
 
 ## Output name
 
-git-release-report.txt
+hades-local-report.txt
